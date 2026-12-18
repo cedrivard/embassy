@@ -109,7 +109,8 @@ def compare(base, merge, work):
                 if project == FIXTURE:
                     shutil.copytree(merge / FIXTURE, work / FIXTURE,
                                     ignore=shutil.ignore_patterns("target", "Cargo.lock"))
-                if variant.endswith("-usb-descriptors-on"):
+                if os.environ["GITHUB_HEAD_REF"].endswith("-usb-descriptors-matched"):
+                    role = "device" if source == base else "device-base"
                     manifests = [work / project / "Cargo.toml"]
                     if project == "examples/rp":
                         manifests.append(work / "embassy-usb-logger/Cargo.toml")
@@ -118,7 +119,7 @@ def compare(base, merge, work):
                         src = src.replace('embassy-usb = { ', 'embassy-usb = { default-features = false, ')
                         src = re.sub(r'(?m)^(embassy-usb = .*features = \[)"defmt"', r'\1"device-base", "defmt"', src)
                         src = src.replace('path = "../embassy-usb" }', 'path = "../embassy-usb", features = ["device-base"] }')
-                        manifest.write_text(src)
+                        manifest.write_text(src.replace('"device-base"', f'"{role}"'))
                 stage = f"dependency setup on {source.name}"
                 lock = work / project / "Cargo.lock"
                 if source == merge:
