@@ -99,6 +99,7 @@ def compare(base, merge, work):
     results, notes = [], []
     errors = (OSError, subprocess.CalledProcessError, ValueError)
     for source in (base, merge):
+        variant = os.environ["GITHUB_HEAD_REF"] if source == merge else ""
         shutil.copytree(source, work, symlinks=True, ignore=shutil.ignore_patterns(".git", ".github", "target"))
         for project, target, rows in PROJECTS:
             if source == merge and project not in locks:
@@ -108,6 +109,16 @@ def compare(base, merge, work):
                 if project == FIXTURE:
                     shutil.copytree(merge / FIXTURE, work / FIXTURE,
                                     ignore=shutil.ignore_patterns("target", "Cargo.lock"))
+                if variant.endswith("-usb-descriptors-on"):
+                    manifests = [work / project / "Cargo.toml"]
+                    if project == "examples/rp":
+                        manifests.append(work / "embassy-usb-logger/Cargo.toml")
+                    for manifest in manifests:
+                        src = manifest.read_text()
+                        src = src.replace('embassy-usb = { ', 'embassy-usb = { default-features = false, ')
+                        src = re.sub(r'(?m)^(embassy-usb = .*features = \[)"defmt"', r'\1"device-base", "defmt"', src)
+                        src = src.replace('path = "../embassy-usb" }', 'path = "../embassy-usb", features = ["device-base"] }')
+                        manifest.write_text(src)
                 stage = f"dependency setup on {source.name}"
                 lock = work / project / "Cargo.lock"
                 if source == merge:
@@ -127,6 +138,12 @@ def compare(base, merge, work):
                     continue
                 try:
                     print(f"Measuring {label} ({source.name})", flush=True)
+                    if project == "examples/rp" or binary == "usb":
+                        if variant.endswith("-rp-storage-on"):
+                            count = 5 if feature == "acm" else 4
+                            feature = (feature + f",embassy-rp/usb-device-ep-count-{count}").strip(",")
+                        if variant.endswith("-rp-buffering-on"):
+                            feature = (feature + ",embassy-rp/usb-device-single-buffer").strip(",")
                     value = build(tools, env, work, project, target, binary, feature)
                     if source == base:
                         baseline[label] = value
