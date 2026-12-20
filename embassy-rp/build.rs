@@ -6,7 +6,18 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     let mut counts = (1..=16).filter(|n| env::var_os(format!("CARGO_FEATURE_USB_DEVICE_EP_COUNT_{n}")).is_some());
-    let count = counts.next().unwrap_or(16);
+    println!("cargo:rerun-if-env-changed=EMBASSY_RP_USB_DEVICE_EP_COUNT");
+    let count = match counts.next() {
+        Some(n) => n,
+        None => match env::var("EMBASSY_RP_USB_DEVICE_EP_COUNT") {
+            Ok(value) => value
+                .parse()
+                .ok()
+                .filter(|n| (1..=16).contains(n))
+                .expect("EMBASSY_RP_USB_DEVICE_EP_COUNT must be 1..=16"),
+            Err(_) => 16,
+        },
+    };
     assert!(counts.next().is_none(), "select only one usb-device-ep-count-N feature");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     std::fs::write(out.join("usb_device_ep_count.rs"), count.to_string()).unwrap();
